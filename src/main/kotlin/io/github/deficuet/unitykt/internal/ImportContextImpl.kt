@@ -19,18 +19,21 @@ internal class ImportContextImpl: ImportContext, FileNode {
     override val parent: String
     override val manager: UnityAssetManagerImpl
     override val readerConfig: ReaderConfig
+    internal val fallbackUnityVersion: UnityVersionInfo?
     override val objectMap = mutableMapOf<Long, UnityObject>()
     override val objectList: Collection<UnityObject> get() = objectMap.values
 
     internal constructor(
         file: File,
         manager: UnityAssetManagerImpl,
-        config: ReaderConfig
+        config: ReaderConfig,
+        fallbackUnityVersion: UnityVersionInfo?
     ) {
         parent = file.parentFile.canonicalPath
         name = file.name
         this.manager = manager
         readerConfig = config
+        this.fallbackUnityVersion = fallbackUnityVersion
         init(EndianBinaryFileReader(file, config = config))
     }
 
@@ -38,12 +41,14 @@ internal class ImportContextImpl: ImportContext, FileNode {
         data: ByteArray,
         name: String,
         manager: UnityAssetManagerImpl,
-        config: ReaderConfig
+        config: ReaderConfig,
+        fallbackUnityVersion: UnityVersionInfo?
     ) {
         parent = ""
         this.name = name
         this.manager = manager
         readerConfig = config
+        this.fallbackUnityVersion = fallbackUnityVersion
         init(EndianByteArrayReader(data, config = config))
     }
 

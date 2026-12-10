@@ -103,7 +103,7 @@ internal class SerializedFile(
     private val userInformation: String
     private val types: Array<SerializedType>
 
-    var version: IntArray = intArrayOf(0, 0, 0, 0)
+    var version: IntArray = intArrayOf(2, 5, 0, 5)
     var targetPlatform = BuildTarget.UnknownPlatform
     var buildType = BuildType("")
     val externals = mutableListOf<FileIdentifier>()
@@ -127,13 +127,17 @@ internal class SerializedFile(
         if (hEndian == 0u.toUByte()) reader.endian = ByteOrder.LITTLE_ENDIAN
         if (hVersion >= FormatVersion.Unknown_7) {
             unityVersion = reader.readNullString()
-            buildType = buildTypeRegex.findAll(unityVersion).iterator().let {
-                BuildType(if (it.hasNext()) it.next().value else "")
-            }
-            version = versionSplitRegex.split(unityVersion).let { digits ->
-                IntArray(digits.size) { index -> digits[index].toInt() }
+            if (unityVersion.isBlank()) {
+                version = intArrayOf(0, 0, 0)
+                buildType = BuildType("")
+            } else {
+                UnityVersion.parse(unityVersion).let {
+                    version = it.version
+                    buildType = it.buildType
+                }
             }
         }
+        applyFallbackUnityVersion()
         if (hVersion >= FormatVersion.Unknown_8) {
             val targetPlatformID = reader.readInt32()
             if (BuildTarget.isDefined(targetPlatformID)) {
@@ -253,6 +257,21 @@ internal class SerializedFile(
         }
         root.objectMap.putAll(objectMap)
         //endregion
+    }
+
+    private fun applyFallbackUnityVersion() {
+        if (!UnityVersion.isStripped(version)) return
+        val fallback = root.fallbackUnityVersion
+        if (fallback != null) {
+            unityVersion = fallback.raw
+            version = fallback.version.copyOf()
+            buildType = fallback.buildType
+            return
+        }
+        root.manager.debugOutput(
+            "Unity version of $name is stripped (${unityVersion.ifBlank { "<empty>" }}); " +
+                "no defaultUnityVersion was provided"
+        )
     }
 
     private fun readSerializedType(isRefType: Boolean): SerializedType {
@@ -382,8 +401,6 @@ internal class SerializedFile(
     }
 
     companion object {
-        private val buildTypeRegex = Regex("""([^\d.])""")
-        private val versionSplitRegex = Regex("""\D""")
         private val commonString = mapOf(
             0u to "AABB", 5u to "AnimationClip", 19u to "AnimationCurve", 34u to "AnimationState",
             49u to "Array", 55u to "Base", 60u to "BitField", 69u to "bitset", 76u to "bool",
